@@ -1,0 +1,16 @@
+.env
+.venv/
+uploads/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.run/
+logs/
+web/preview*.png
+.workbuddy-ai/
+.workbuddy/
+*.log
+.venv/
+.env.local
+backups/

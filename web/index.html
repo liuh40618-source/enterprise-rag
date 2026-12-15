@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识库问答 · 实时工作台</title>
+
+
+<link rel="stylesheet" href="assets/index.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">K</div>
+    <div>
+      <h1>知识库问答</h1>
+      <div class="sub">实时工作台</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="stat-strip" id="statStrip">
+    <div class="stat-pill">文档 <b id="sDocs">—</b></div>
+    <div class="stat-pill">就绪 <b id="sReady">—</b></div>
+    <div class="stat-pill">队列 <b id="sQueue">—</b></div>
+    <div class="stat-pill">会话 <b id="sConvs">—</b></div>
+  </div>
+  <div class="conn wait" id="conn"><span class="dot"></span><span id="connText">连接中</span></div>
+  <button class="theme-btn" id="themeBtn" title="切换日间 / 夜间亮度">日间</button>
+  <a href="/admin">管理后台</a>
+</header>
+
+<div class="layout">
+  <!-- 左栏 -->
+  <div class="col col-left">
+    <div class="card" style="flex:0 0 auto">
+      <div class="card-head"><h2>知识库范围</h2></div>
+      <div class="card-body" style="padding:8px 10px" id="kbList">
+        <div class="empty-mini">加载中…</div>
+      </div>
+    </div>
+    <div class="card" style="flex:1">
+      <div class="card-head"><h2>会话记录</h2><button class="btn" id="newChatBtn" style="margin-left:auto;padding:3px 9px;font-size:11px">新建</button></div>
+      <div class="card-body" style="padding:8px 10px" id="convList">
+        <div class="empty-mini">还没有会话</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 中栏 -->
+  <div class="col">
+    <div class="card chat-card">
+      <div class="chat-head">
+        <span class="title">对话</span>
+        <span class="scope" id="scopeTag">全部知识库</span>
+        <span class="spacer"></span>
+        <span class="scope" id="strictTag" style="display:none"></span>
+      </div>
+      <div class="messages" id="messages">
+        <div class="welcome" id="welcome">
+          <div class="mark">K</div>
+          <h2>有什么可以帮你查的？</h2>
+          <p>回答只依据知识库资料并标注出处。查不到会直接说明，不做推断。</p>
+          <div class="prompts" id="prompts"></div>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="input-box">
+          <textarea id="question" placeholder="输入问题，Enter 发送，Shift+Enter 换行" rows="1"></textarea>
+          <button id="askBtn">发送</button>
+        </div>
+        <div class="ack-line" id="ackLine"></div>
+        <div class="hint"><span>实时通道 · WebSocket</span><span>后端状态每 3 秒同步</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右栏 -->
+  <div class="col col-right">
+    <div class="card" style="flex:0 0 auto">
+      <div class="card-head"><h2>系统状态</h2><span class="count" id="syncTime">未同步</span></div>
+      <div class="card-body" style="padding:10px 14px" id="statDetail">
+        <div class="kv"><span class="k">文档 / 就绪</span><span class="v" id="d1">—</span></div>
+        <div class="kv"><span class="k">分块</span><span class="v" id="d2">—</span></div>
+        <div class="kv"><span class="k">排队 / 执行中</span><span class="v" id="d3">—</span></div>
+        <div class="kv"><span class="k">失败（文档 / 任务）</span><span class="v" id="d4">—</span></div>
+      </div>
+    </div>
+    <div class="card" style="flex:1">
+      <div class="card-head"><h2>实时任务</h2><span class="count" id="jobCount">0</span></div>
+      <div class="card-body" style="padding:8px 14px" id="jobList">
+        <div class="empty-mini">暂无处理中的任务</div>
+      </div>
+    </div>
+    <div class="card" style="flex:0 0 auto;max-height:160px">
+      <div class="card-head"><h2>通道日志</h2></div>
+      <div class="card-body" style="padding:8px 14px" id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+
+<script src="assets/index.js"></script>
+</body>
+</html>

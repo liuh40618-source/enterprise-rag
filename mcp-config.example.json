@@ -1,0 +1,29 @@
+{
+  "_说明": "把它复制到 MCP 客户端（Claude Desktop / Cursor / WorkBuddy 自定义连接器）的 mcp 配置里。enterprise-rag 是本项目的 MCP server，lark-mcp 是飞书官方 MCP server。占位符请替换，不要把密钥提交到仓库。",
+  "mcpServers": {
+    "enterprise-rag": {
+      "command": "D:/Codex工作区/RAG/.venv/Scripts/python.exe",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "D:/Codex工作区/RAG",
+      "env": {
+        "DATABASE_URL": "postgresql://rag:rag123@localhost:5432/rag",
+        "OLLAMA_BASE_URL": "http://localhost:11434",
+        "LLM_BASE_URL": "https://api.deepseek.com/v1",
+        "LLM_MODEL": "deepseek-chat",
+        "LLM_API_KEY": "<你的 LLM API Key>"
+      }
+    },
+    "lark-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@larksuiteoapi/lark-mcp",
+        "mcp",
+        "-a",
+        "<飞书应用的 APP_ID>",
+        "-s",
+        "<飞书应用的 APP_SECRET>"
+      ]
+    }
+  }
+}
