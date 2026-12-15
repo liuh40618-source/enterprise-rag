@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.config import Settings  # noqa: E402
+from app.config import Settings, settings  # noqa: E402
 from app.services import security  # noqa: E402
 
 PASS = 0
@@ -77,9 +77,11 @@ def main() -> int:
           any("同时配置" in i for i in s2.security_issues()), str(s2.security_issues()))
 
     print("\n== 3. token 租户绑定 ==")
-    # 用临时密钥，避免依赖 .env
-    original = security._EPHEMERAL_SECRET
-    security._EPHEMERAL_SECRET = "t" * 48
+    # 用临时密钥，避免依赖 .env。
+    # _secret() 在严格模式只认 settings.admin_secret；只改 _EPHEMERAL_SECRET
+    # 在本地（有 .env）碰巧能过，CI 无 .env 时会直接 RuntimeError。
+    original_secret = settings.admin_secret
+    settings.admin_secret = "t" * 48
     try:
         tok, _ = security.issue_admin_token("tenant-a")
         payload = security.decode(tok)
@@ -101,7 +103,7 @@ def main() -> int:
         user_ticket, _ = security.issue_user_ticket("tenant-a", "u1")
         check("用户票据不能当 admin token", not security.admin_can_write(user_ticket, "tenant-a"))
     finally:
-        security._EPHEMERAL_SECRET = original
+        settings.admin_secret = original_secret
 
     print("\n" + "=" * 56)
     print(f"通过 {PASS} / 失败 {FAIL}")
