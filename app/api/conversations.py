@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from ..schemas import ConversationDetail, ConversationOut
-from ..services import memory
+from ..services import memory, runtime
 
 router = APIRouter(prefix="/conversations", tags=["记忆与会话"])
 
@@ -46,7 +46,11 @@ async def list_memories(tenant_id: str = "default", limit: int = 50):
 @router.post("/memories/search")
 async def search_memories(body: MemorySearchRequest):
     """显式语义回溯：按问题查找相关历史记忆。"""
-    return await memory.search_memories(body.query, body.tenant_id, body.top_k)
+    params = await runtime.get_settings(body.tenant_id)
+    return await memory.search_memories(
+        body.query, body.tenant_id, body.top_k,
+        similarity_threshold=params["memory_similarity_threshold"],
+    )
 
 
 @router.get("/memories/{memory_id}")

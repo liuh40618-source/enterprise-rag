@@ -1,0 +1,8 @@
+[
+  {"query":"一线城市住宿每晚最多报多少？","documents":["差旅制度.md"],"reference":"每晚 800 元","keywords":["800"]},
+  {"query":"出差回来多久以内提交报销？","documents":["差旅制度.md"],"reference":"15 个工作日内","keywords":["15个工作日"]},
+  {"query":"试用期请假找谁批准？","documents":["考勤制度.md"],"reference":"直属经理批准","keywords":["直属经理"]},
+  {"query":"借用投影仪，要提前几天预约？","documents":["设备借用.md"],"reference":"提前 2 个工作日","keywords":["2个工作日"]},
+  {"query":"请假和差旅报销各找哪个部门备案或审核？","documents":["考勤制度.md","差旅制度.md"],"reference":"人力资源部备案，财务部审核","keywords":["人力资源部","财务部"]},
+  {"query":"公司今年的海外上市日期是什么时候？","refuse":true}
+]

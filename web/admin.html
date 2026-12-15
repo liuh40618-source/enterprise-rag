@@ -34,6 +34,8 @@
       <div class="tab" data-tab="docs">文档</div>
       <div class="tab" data-tab="kb">知识库</div>
       <div class="tab" data-tab="params">参数</div>
+      <div class="tab" data-tab="eval">评测</div>
+      <div class="tab" data-tab="debug">检索</div>
       <div class="tab" data-tab="external">外部库</div>
       <div class="tab" data-tab="memories">记忆</div>
       <div class="tab" data-tab="convs">会话</div>
@@ -46,7 +48,7 @@
         <select id="uploadKb" style="flex:1;background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:12px;font-family:inherit"></select>
       </div>
       <label class="upload" id="uploadZone">点击或拖拽文件到此处上传
-        <input type="file" id="fileInput" multiple accept=".pdf,.docx,.doc,.txt,.md,.html,.htm">
+        <input type="file" id="fileInput" multiple accept=".pdf,.docx,.doc,.txt,.md,.html,.htm,.xlsx,.pptx,.jpg,.jpeg,.png,.csv">
       </label>
       <div class="list" id="docList"></div>
     </div>
@@ -169,6 +171,48 @@
     </div>
   </section>
 
+  <section class="tab-panel quality-panel" id="panel-debug">
+    <h2>检索调试台</h2>
+    <form id="debugForm">
+      <label>租户<input id="debugTenant" required value="default"></label>
+      <label>用户<input id="debugUser" required value="anonymous"></label>
+      <label>知识库 ID<input id="debugKb" placeholder="全部授权库"></label>
+      <label>Top-K<input id="debugK" type="number" min="1" max="30" required value="8"></label>
+      <label class="debug-query">问题<input id="debugQuery" required maxlength="4000"></label>
+      <button id="debugRun">检索</button>
+    </form>
+    <div id="debugStatus" role="status"></div>
+    <div class="eval-table"><table>
+      <thead><tr><th>来源与原文</th><th>向量</th><th>关键词</th><th>RRF</th><th>融合排名</th><th>精排位置</th></tr></thead>
+      <tbody id="debugHits"></tbody>
+    </table></div>
+  </section>
+  <section class="tab-panel quality-panel" id="panel-eval">
+    <h2>评测中心</h2>
+    <form id="evalForm">
+      <label>数据集<input id="evalName" required maxlength="100" value="制度样例"></label>
+      <label>租户<input id="evalTenant" required value="default"></label>
+      <label>用户<input id="evalUser" required value="anonymous"></label>
+      <label>排序<select id="evalRank"><option value="rrf">RRF 融合</option><option value="rerank">模型精排</option></select></label>
+      <label>Top-K<input id="evalK" type="number" min="5" max="30" required value="8"></label>
+      <label><input id="evalAnswers" type="checkbox">生成答案</label>
+      <button id="evalRun">开始评测</button>
+    </form>
+    <details id="evalEdit"><summary>问题与参考答案</summary>
+      <input type="file" id="evalFile" accept=".json" aria-label="导入题集">
+      <button type="button" id="evalSave" class="btn-ghost">导出题集</button>
+      <textarea id="evalCases" aria-label="评测题集 JSON" spellcheck="false"></textarea>
+    </details>
+    <div id="evalStatus" role="status"></div>
+    <h3>历史对比</h3>
+    <div class="eval-table"><table>
+      <thead><tr><th>数据集 / 版本</th><th>时间</th><th>排序</th><th>模式</th><th>Recall@5</th><th>MRR</th>
+        <th>引用准确率</th><th>引用覆盖</th><th>关键词覆盖</th><th>拒答判断</th><th>P95</th><th>精排回退</th><th>异常 / 总数</th></tr></thead>
+      <tbody id="evalHistory"></tbody>
+    </table></div>
+    <div id="evalDetail"></div>
+  </section>
+
   <!-- 概览看板：占满主区，切换到此页时隐藏左侧列表与对话区 -->
   <div class="tab-panel" id="panel-overview" style="flex:1;overflow-y:auto;padding:18px 20px 28px">
     <div class="cards" id="statCards"></div>
@@ -216,6 +260,8 @@
 <div class="toast" id="toast"></div>
 
 
+<script src="assets/citations.js"></script>
 <script src="assets/admin.js"></script>
+<script src="assets/evaluation.js"></script>
 </body>
 </html>

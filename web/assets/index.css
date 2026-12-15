@@ -188,6 +188,9 @@
   .stage.done .spin { border-color: var(--ok); animation: none; }
   .sources { margin-top: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); overflow: hidden; }
   .sources summary { padding: 8px 12px; font-size: 11px; color: var(--text-2); cursor: pointer; }
+  .sources details { border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  .sources blockquote { white-space: pre-wrap; margin: 8px 14px; font-size: 13px; line-height: 1.8; }
+  .bubble .cite { color: var(--accent); background: transparent; border: 0; padding: 0 2px; cursor: pointer; font: inherit; text-decoration: underline; }
   .source-row { padding: 7px 12px; font-size: 11px; color: var(--text-2); border-top: 1px solid var(--border); display: flex; gap: 8px; }
   .source-row .idx { color: var(--accent); font-weight: 600; flex: 0 0 auto; }
   .source-row .f { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

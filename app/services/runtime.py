@@ -39,6 +39,22 @@ _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
 PARAM_SPECS: dict[str, dict[str, Any]] = {
     # ---- 检索 ----
+    "rewrite_enabled": {
+        "kind": "bool", "default": False, "scope": "retrieval",
+        "label": "问题改写", "help": "对口语问法和追问补充检索词，同时保留原问题召回。",
+    },
+    "expand_parents": {
+        "kind": "bool", "default": False, "scope": "retrieval",
+        "label": "父块上下文", "help": "在生成前合并同一父块中连续且可用的子块。需要分层入库。",
+    },
+    "rerank_enabled": {
+        "kind": "bool", "default": False, "scope": "retrieval",
+        "label": "本地模型精排", "help": "将融合候选交给 Ollama 排序，超时自动沿用融合顺序。",
+    },
+    "rerank_candidates": {
+        "kind": "int", "default": 20, "min": 2, "max": 40, "scope": "retrieval",
+        "label": "精排候选数", "help": "过滤后交给模型的片段数量，至少取 top-k 条。",
+    },
     "top_k": {
         "kind": "int", "default": None, "min": 1, "max": 30, "scope": "retrieval",
         "label": "召回条数 top-k",

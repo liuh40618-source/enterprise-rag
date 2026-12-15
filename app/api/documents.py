@@ -29,7 +29,9 @@ EDITABLE_SUFFIXES = {
     ".json", ".yaml", ".yml", ".toml", ".ini", ".xml", ".log",
     ".py", ".js", ".ts", ".jsx", ".tsx", ".css", ".sql",
 }
-ALLOWED_UPLOAD_SUFFIXES = EDITABLE_SUFFIXES | {".pdf", ".docx", ".doc"}
+ALLOWED_UPLOAD_SUFFIXES = EDITABLE_SUFFIXES | {
+    ".pdf", ".docx", ".doc", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg",
+}
 
 
 def _validate_upload(filename: str, data: bytes) -> None:
@@ -57,7 +59,7 @@ async def _ensure_kb(tenant_id: str, kb_id: str) -> None:
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
 async def upload_documents(
-    files: Annotated[list[UploadFile], File(description="支持 PDF / DOCX / TXT / MD / HTML，可多选")],
+    files: Annotated[list[UploadFile], File(description="支持 PDF / DOCX / XLSX / PPTX / 图片 / 文本，可多选")],
     tenant_id: Annotated[str, Form()] = "default",
     kb_id: Annotated[str, Form(description="目标知识库 id")] = "default",
     metadata: Annotated[str, Form(description="JSON 字符串，会附加到每个文档")] = "{}",

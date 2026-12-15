@@ -1,0 +1,449 @@
+[
+  {
+    "tenant_id": "eval-73dc2e9186464918ab1cd487f4e49adc",
+    "user_id": "anonymous",
+    "name": "制度样例",
+    "cases": [
+      {
+        "query": "一线城市住宿每晚最多报多少？",
+        "documents": [
+          "差旅制度.md"
+        ],
+        "reference": "每晚 800 元",
+        "keywords": [
+          "800"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "出差回来多久以内提交报销？",
+        "documents": [
+          "差旅制度.md"
+        ],
+        "reference": "15 个工作日内",
+        "keywords": [
+          "15个工作日"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "试用期请假找谁批准？",
+        "documents": [
+          "考勤制度.md"
+        ],
+        "reference": "直属经理批准",
+        "keywords": [
+          "直属经理"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "借用投影仪，要提前几天预约？",
+        "documents": [
+          "设备借用.md"
+        ],
+        "reference": "提前 2 个工作日",
+        "keywords": [
+          "2个工作日"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "请假和差旅报销各找哪个部门备案或审核？",
+        "documents": [
+          "考勤制度.md",
+          "差旅制度.md"
+        ],
+        "reference": "人力资源部备案，财务部审核",
+        "keywords": [
+          "人力资源部",
+          "财务部"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "公司今年的海外上市日期是什么时候？",
+        "documents": [],
+        "reference": "",
+        "keywords": [],
+        "refuse": true,
+        "kb_ids": null
+      }
+    ],
+    "answers": false,
+    "ranking": "rrf",
+    "top_k": 8,
+    "dataset_hash": "8da07f54566f87d4a5a30fd119f2eea01f8251f3bba3abdca4d7ff7ed97beb6f",
+    "params": {
+      "rewrite_enabled": false,
+      "expand_parents": false,
+      "rerank_enabled": false,
+      "rerank_candidates": 20,
+      "top_k": 8,
+      "retrieve_candidates": 30,
+      "rrf_k": 60,
+      "hnsw_ef_search": 100,
+      "vector_weight": 1.0,
+      "text_weight": 1.0,
+      "min_score": 0.0,
+      "similarity_threshold": 0.0,
+      "temperature": 0.2,
+      "top_p": 1.0,
+      "max_tokens": 1500,
+      "strictness": 3,
+      "refuse_when_empty": true,
+      "memory_top_k": 3,
+      "short_term_turns": 6,
+      "memory_similarity_threshold": 0.35
+    },
+    "time": "2026-12-15T12:11:20+00:00",
+    "embedding": "bge-m3",
+    "llm": null,
+    "reranker": null,
+    "rows": [
+      {
+        "query": "一线城市住宿每晚最多报多少？",
+        "files": [
+          "差旅制度.md",
+          "会议室.md",
+          "设备借用.md",
+          "培训制度.md",
+          "访客须知.md",
+          "考勤制度.md",
+          "采购制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 423.87
+      },
+      {
+        "query": "出差回来多久以内提交报销？",
+        "files": [
+          "差旅制度.md",
+          "培训制度.md",
+          "考勤制度.md",
+          "会议室.md",
+          "设备借用.md",
+          "访客须知.md",
+          "采购制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 407.42
+      },
+      {
+        "query": "试用期请假找谁批准？",
+        "files": [
+          "考勤制度.md",
+          "培训制度.md",
+          "设备借用.md",
+          "采购制度.md",
+          "会议室.md",
+          "访客须知.md",
+          "差旅制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 416.93
+      },
+      {
+        "query": "借用投影仪，要提前几天预约？",
+        "files": [
+          "设备借用.md",
+          "会议室.md",
+          "访客须知.md",
+          "培训制度.md",
+          "采购制度.md",
+          "考勤制度.md",
+          "差旅制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 418.89
+      },
+      {
+        "query": "请假和差旅报销各找哪个部门备案或审核？",
+        "files": [
+          "考勤制度.md",
+          "差旅制度.md",
+          "培训制度.md",
+          "采购制度.md",
+          "访客须知.md",
+          "设备借用.md",
+          "会议室.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 469.59
+      },
+      {
+        "query": "公司今年的海外上市日期是什么时候？",
+        "files": [
+          "培训制度.md",
+          "设备借用.md",
+          "会议室.md",
+          "考勤制度.md",
+          "访客须知.md",
+          "采购制度.md",
+          "差旅制度.md"
+        ],
+        "answer": null,
+        "metrics": {},
+        "ms": 423.02
+      }
+    ],
+    "summary": {
+      "total": 6,
+      "errors": 0,
+      "fallbacks": 0,
+      "p95_ms": 469.59,
+      "mrr": 1.0,
+      "recall_at_5": 1.0
+    }
+  },
+  {
+    "tenant_id": "eval-73dc2e9186464918ab1cd487f4e49adc",
+    "user_id": "anonymous",
+    "name": "制度样例",
+    "cases": [
+      {
+        "query": "一线城市住宿每晚最多报多少？",
+        "documents": [
+          "差旅制度.md"
+        ],
+        "reference": "每晚 800 元",
+        "keywords": [
+          "800"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "出差回来多久以内提交报销？",
+        "documents": [
+          "差旅制度.md"
+        ],
+        "reference": "15 个工作日内",
+        "keywords": [
+          "15个工作日"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "试用期请假找谁批准？",
+        "documents": [
+          "考勤制度.md"
+        ],
+        "reference": "直属经理批准",
+        "keywords": [
+          "直属经理"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "借用投影仪，要提前几天预约？",
+        "documents": [
+          "设备借用.md"
+        ],
+        "reference": "提前 2 个工作日",
+        "keywords": [
+          "2个工作日"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "请假和差旅报销各找哪个部门备案或审核？",
+        "documents": [
+          "考勤制度.md",
+          "差旅制度.md"
+        ],
+        "reference": "人力资源部备案，财务部审核",
+        "keywords": [
+          "人力资源部",
+          "财务部"
+        ],
+        "refuse": false,
+        "kb_ids": null
+      },
+      {
+        "query": "公司今年的海外上市日期是什么时候？",
+        "documents": [],
+        "reference": "",
+        "keywords": [],
+        "refuse": true,
+        "kb_ids": null
+      }
+    ],
+    "answers": false,
+    "ranking": "rerank",
+    "top_k": 8,
+    "dataset_hash": "8da07f54566f87d4a5a30fd119f2eea01f8251f3bba3abdca4d7ff7ed97beb6f",
+    "params": {
+      "rewrite_enabled": false,
+      "expand_parents": false,
+      "rerank_enabled": true,
+      "rerank_candidates": 20,
+      "top_k": 8,
+      "retrieve_candidates": 30,
+      "rrf_k": 60,
+      "hnsw_ef_search": 100,
+      "vector_weight": 1.0,
+      "text_weight": 1.0,
+      "min_score": 0.0,
+      "similarity_threshold": 0.0,
+      "temperature": 0.2,
+      "top_p": 1.0,
+      "max_tokens": 1500,
+      "strictness": 3,
+      "refuse_when_empty": true,
+      "memory_top_k": 3,
+      "short_term_turns": 6,
+      "memory_similarity_threshold": 0.35
+    },
+    "time": "2026-12-15T12:14:02+00:00",
+    "embedding": "bge-m3",
+    "llm": null,
+    "reranker": "qwen2.5:7b",
+    "rows": [
+      {
+        "query": "一线城市住宿每晚最多报多少？",
+        "files": [
+          "差旅制度.md",
+          "会议室.md",
+          "设备借用.md",
+          "培训制度.md",
+          "访客须知.md",
+          "考勤制度.md",
+          "采购制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "rerank_fallback": true,
+        "ms": 32172.75
+      },
+      {
+        "query": "出差回来多久以内提交报销？",
+        "files": [
+          "差旅制度.md",
+          "培训制度.md",
+          "考勤制度.md",
+          "会议室.md",
+          "设备借用.md",
+          "访客须知.md",
+          "采购制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "rerank_fallback": true,
+        "ms": 35115.15
+      },
+      {
+        "query": "试用期请假找谁批准？",
+        "files": [
+          "考勤制度.md",
+          "差旅制度.md",
+          "培训制度.md",
+          "设备借用.md",
+          "采购制度.md",
+          "会议室.md",
+          "访客须知.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 28841.81
+      },
+      {
+        "query": "借用投影仪，要提前几天预约？",
+        "files": [
+          "设备借用.md",
+          "会议室.md",
+          "访客须知.md",
+          "培训制度.md",
+          "采购制度.md",
+          "考勤制度.md",
+          "差旅制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "rerank_fallback": true,
+        "ms": 31325.96
+      },
+      {
+        "query": "请假和差旅报销各找哪个部门备案或审核？",
+        "files": [
+          "考勤制度.md",
+          "差旅制度.md",
+          "会议室.md",
+          "设备借用.md",
+          "访客须知.md",
+          "采购制度.md",
+          "培训制度.md"
+        ],
+        "answer": null,
+        "metrics": {
+          "recall_at_5": 1.0,
+          "mrr": 1.0
+        },
+        "ms": 23114.85
+      },
+      {
+        "query": "公司今年的海外上市日期是什么时候？",
+        "files": [
+          "差旅制度.md",
+          "采购制度.md",
+          "访客须知.md",
+          "考勤制度.md",
+          "会议室.md",
+          "设备借用.md",
+          "培训制度.md"
+        ],
+        "answer": null,
+        "metrics": {},
+        "ms": 11435.13
+      }
+    ],
+    "summary": {
+      "total": 6,
+      "errors": 0,
+      "fallbacks": 3,
+      "p95_ms": 35115.15,
+      "mrr": 1.0,
+      "recall_at_5": 1.0
+    }
+  }
+]

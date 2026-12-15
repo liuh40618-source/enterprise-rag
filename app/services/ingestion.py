@@ -101,7 +101,7 @@ async def submit_uploads(
                 digest,
                 kb_id,
                 # 合并全局 metadata 与每个文档自带的 metadata（外部知识源靠它记录来源）
-                json.dumps({**(metadata or {}), **(doc.metadata or {})}, ensure_ascii=False),
+                {**(metadata or {}), **(doc.metadata or {})},
             )
 
         path = await asyncio.to_thread(save_upload_to_disk, doc_id, doc.filename, doc.data)
@@ -159,6 +159,25 @@ async def submit_uploads(
     return results
 
 
+async def _chunk_vectors(document_id: uuid.UUID, tenant_id: str, chunks: list[dict], replace: bool) -> list[str]:
+    """仅复用同文档、同模型、原文完全相同的分块。"""
+    cached = {}
+    if replace:
+        rows = await db.fetch(
+            """SELECT content, embedding::text AS vector FROM chunks
+               WHERE document_id=$1 AND tenant_id=$2 AND metadata->>'_embedding_model'=$3""",
+            document_id, tenant_id, settings.embedding_model,
+        )
+        cached = {r["content"]: r["vector"] for r in rows}
+    missing = list(dict.fromkeys(c["content"] for c in chunks if c["content"] not in cached))
+    for i in range(0, len(missing), 32):
+        batch = missing[i:i + 32]
+        vectors = await embed_texts(batch)
+        for text, vector in zip(batch, vectors, strict=True):
+            cached[text] = db.vector_literal(vector)
+    return [cached[c["content"]] for c in chunks]
+
+
 async def process_ingest_job(payload: dict) -> None:
     """worker 调用：真正执行摄取。跨进程安全。"""
     import base64
@@ -186,14 +205,23 @@ async def process_ingest_job(payload: dict) -> None:
         raise RuntimeError("文档分块结果为空")
 
     logger.info("[worker %s] 文档 %s 分块 %d 个，开始生成向量", payload.get("worker_id", "?"), filename, len(chunk_dicts))
-    vectors = await embed_texts([c["content"] for c in chunk_dicts])
+    replace = bool(payload.get("replace"))
+    vectors = await _chunk_vectors(document_id, tenant_id, chunk_dicts, replace)
 
     # 分块继承所属文档的 kb_id，避免靠调用方在 payload 里到处传
-    doc_row = await db.fetchrow("SELECT kb_id FROM documents WHERE id=$1", document_id)
-    doc_kb_id = (doc_row["kb_id"] if doc_row else None) or "default"
+    doc_row = await db.fetchrow(
+        "SELECT kb_id, metadata FROM documents WHERE id=$1 AND tenant_id=$2", document_id, tenant_id
+    )
+    if not doc_row:
+        raise RuntimeError("摄取文档不存在")
+    doc_kb_id = doc_row["kb_id"] or "default"
+    meta = doc_row["metadata"] or {}
+    if isinstance(meta, str):
+        meta = json.loads(meta)
+    inherited = {k: v for k, v in meta.items() if k not in ("page", "ocr", "sheet", "row", "_legacy")}
 
     rows: list[tuple] = []
-    for idx, (chunk, vector) in enumerate(zip(chunk_dicts, vectors)):
+    for idx, (chunk, vector) in enumerate(zip(chunk_dicts, vectors, strict=True)):
         rows.append(
             (
                 uuid.uuid4(),
@@ -203,13 +231,12 @@ async def process_ingest_job(payload: dict) -> None:
                 idx,
                 chunk["content"],
                 chunk["metadata"].get("char_count", len(chunk["content"])),
-                json.dumps(chunk["metadata"], ensure_ascii=False),
-                db.vector_literal(vector),
+                {**inherited, **chunk["metadata"], "_embedding_model": settings.embedding_model},
+                vector,
             )
         )
 
     # 修改已入库文档时先清掉旧分块，否则 ON CONFLICT DO NOTHING 会让旧内容继续被检索到
-    replace = bool(payload.get("replace"))
     async with db.acquire() as conn:
         async with conn.transaction():
             if replace:

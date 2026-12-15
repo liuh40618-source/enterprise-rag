@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from .. import db
 from ..config import settings
-from ..services import runtime, security
+from ..services import evaluation, jobqueue, runtime, security
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -69,6 +69,43 @@ def require_scope(tenant_id: str, token: str | None) -> None:
     """
     if not security.admin_can_write(token, tenant_id):
         raise HTTPException(status_code=403, detail="该管理凭证无权操作此租户")
+
+
+@router.post("/evaluations", status_code=202, dependencies=[Depends(require_admin)])
+async def evaluate(body: evaluation.Batch, authorization: str | None = Header(None)) -> dict:
+    require_scope(body.tenant_id, _bearer(authorization))
+    job_id = await jobqueue.enqueue(
+        jobqueue.JOB_EVALUATE, body.tenant_id, {"batch": body.model_dump(mode="json")}
+    )
+    return {"id": job_id}
+
+
+@router.get("/evaluations", dependencies=[Depends(require_admin)])
+async def list_evaluations(tenant_id: str = "default", authorization: str | None = Header(None)) -> list:
+    require_scope(tenant_id, _bearer(authorization))
+    rows = await db.fetch(
+        """SELECT id, status, created_at, payload->'batch'->>'name' AS name,
+                  payload->'batch'->>'ranking' AS ranking, payload->'report'->'summary' AS summary,
+                  payload->'report'->>'dataset_hash' AS dataset_hash,
+                  payload->'batch'->>'answers' AS answers
+           FROM async_jobs WHERE tenant_id=$1 AND job_type=$2 ORDER BY created_at DESC LIMIT 50""",
+        tenant_id, jobqueue.JOB_EVALUATE,
+    )
+    return [dict(row) for row in rows]
+
+
+@router.get("/evaluations/{job_id}", dependencies=[Depends(require_admin)])
+async def evaluation_detail(job_id: str, tenant_id: str = "default",
+                            authorization: str | None = Header(None)) -> dict:
+    require_scope(tenant_id, _bearer(authorization))
+    row = await db.fetchrow(
+        """SELECT payload FROM async_jobs
+           WHERE tenant_id=$1 AND job_type=$2 AND id::text=$3""",
+        tenant_id, jobqueue.JOB_EVALUATE, job_id,
+    )
+    if not row:
+        raise HTTPException(404, "评测记录不存在")
+    return row["payload"]
 
 
 # ---------- 登录 ----------

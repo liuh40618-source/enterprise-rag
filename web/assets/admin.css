@@ -86,6 +86,45 @@
   .msg .anchor-note { font-size: 11px; color: var(--purple); margin-bottom: 6px; }
   .sources { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
   .sources summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .sources details { margin: 10px 0; overflow-wrap: anywhere; }
+  .sources blockquote { white-space: pre-wrap; margin: 8px 14px; font-size: 13px; line-height: 1.8; }
+  .bubble .cite { color: var(--accent); background: transparent; border: 0; padding: 0 2px; cursor: pointer; font: inherit; text-decoration: underline; }
+  aside:not(.slim) .tab { font-size: 12px; white-space: nowrap; }
+  #panel-debug .debug-query { flex:1; min-width: min(225px,100%); }
+  #debugQuery { width:100%; }
+  #panel-debug .eval-table { max-height:none; }
+  #debugHits details { white-space:pre-wrap; min-width:180px; overflow-wrap:anywhere; line-height:1.7; border:0; }
+  .quality-panel { padding: 20px; overflow: auto; min-width: 0; gap: 16px; }
+  .quality-panel > * { flex-shrink: 0; }
+  .quality-panel h2, .quality-panel h3 { margin: 0; font-size: 17px; }
+  #panel-eval h3 { font-size: 14px; }
+  .quality-panel form { display:flex; gap:12px; align-items:end; flex-wrap:wrap; }
+  .quality-panel label, #evalStatus, #debugStatus { font-size: 12px; color:var(--muted); }
+  .quality-panel input:not([type=checkbox]), .quality-panel select, .quality-panel button {
+    display:block; height:34px; margin-top:5px; font:inherit; padding:6px 10px; max-width:100%; }
+  .quality-panel input:not([type=checkbox]), .quality-panel select {
+    background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; }
+  #panel-eval input[type=checkbox] { accent-color:var(--accent); vertical-align:middle; }
+  .quality-panel summary { cursor:pointer; line-height:2; overflow-wrap:anywhere; }
+  #panel-eval details { border-block:1px solid var(--border); padding:8px 0; }
+  #panel-eval textarea { width:100%; height:220px; resize:vertical; margin-top:10px; font:13px/1.6 monospace; }
+  .quality-panel .eval-table { overflow:auto; max-height:360px; }
+  .quality-panel table { width:100%; white-space:nowrap; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
+  .quality-panel th, .quality-panel td { padding:10px; border-bottom:1px solid var(--border); text-align:right; }
+  .quality-panel th { position:sticky; top:0; background:var(--panel); color:var(--muted); }
+  .quality-panel :is(th,td):first-child { text-align:left; }
+  #evalHistory button { background:none; color:var(--accent); padding:0; margin:0; }
+  #evalDetail pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.8; font-family:inherit; }
+  #panel-eval .issue { color:var(--warn); }
+  @media(max-width:700px) {
+    aside.slim { width:64px; flex-basis:64px; overflow-y:auto; }
+    header { padding:0 10px; }
+    header h1 { font-size:13px; }
+    header .meta { gap:8px; }
+    #modelText, #statusText, #statusDot { display:none; }
+    .quality-panel { padding:12px; }
+    .quality-panel label { max-width:100%; }
+  }
   .source-item { font-size: 12px; color: var(--muted); padding: 6px 0 6px 10px;
     border-left: 2px solid var(--border); margin-top: 6px; line-height: 1.6; }
   .source-item b { color: var(--accent); font-weight: 500; }

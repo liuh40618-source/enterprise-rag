@@ -34,6 +34,7 @@ TESTS = ROOT / "tests"
 
 # 纯逻辑测试：不连数据库、不连服务、不调模型
 OFFLINE = [
+    ("smoke_rag_quality", "分块、阈值、记忆、引用与质量评测"),
     ("smoke_config_guard", "启动配置安全门禁"),
     ("smoke_engineering", "限流/幂等/Docker/CI/前端拆分"),
     ("smoke_observability", "request_id 与指标"),
@@ -48,12 +49,14 @@ OFFLINE = [
 
 # 需要 PostgreSQL（直连或经服务）
 NEEDS_DB = [
+    ("smoke_parent_db", "父块扩展与向量复用"),
     ("smoke_acl", "权限与范围隔离"),
     ("smoke_external_kb", "外部知识库同步"),
 ]
 
 # 需要常驻 API 服务 + worker
 NEEDS_SERVICE = [
+    ("smoke_evaluation", "评测队列、报告、租户范围和元数据过滤"),
     ("smoke_connectors", "连接器配置"),
     ("smoke_dual_ui", "双端界面与登录"),
     ("smoke_e2e", "端到端问答"),

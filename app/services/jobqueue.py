@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 JOB_INGEST = "ingest"
 JOB_MEMORY_EXTRACT = "memory_extract"
+JOB_EVALUATE = "evaluate"
 
 
 def default_worker_id() -> str:
@@ -32,8 +33,6 @@ async def enqueue(
     run_at: str | None = None,
 ) -> str:
     """投递任务，立即返回 job id。"""
-    import json
-
     row = await db.fetchrow(
         """
         INSERT INTO async_jobs (job_type, tenant_id, payload, run_at, max_attempts)
@@ -42,7 +41,7 @@ async def enqueue(
         """,
         job_type,
         tenant_id,
-        json.dumps(payload, ensure_ascii=False),
+        payload,
         run_at,
         settings.job_max_attempts,
     )

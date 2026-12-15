@@ -20,7 +20,7 @@ async function checkHealth() {
   try {
     const d = await (await fetch('/health')).json();
     $('statusDot').className = 'dot on'; $('statusText').textContent = '服务正常';
-    $('modelText').textContent = d.embedding_model + ' / ' + d.llm_model;
+    $('modelText').textContent = [d.embedding_model, d.llm_model].filter(Boolean).join(' / ');
   } catch (e) { $('statusDot').className = 'dot off'; $('statusText').textContent = '服务不可用'; }
 }
 
@@ -29,7 +29,7 @@ let kbCache = [];
 
 async function loadKbs() {
   try {
-    kbCache = await (await fetch(`${API}/kb/list?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    kbCache = await (await adminFetch(`${API}/kb/list?tenant_id=${encodeURIComponent(tenant())}`)).json();
   } catch (e) { kbCache = []; }
   const sel = $('uploadKb');
   if (sel) {
@@ -47,7 +47,7 @@ function kbName(id) {
 
 async function loadDocs() {
   try {
-    const docs = await (await fetch(`${API}/documents?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    const docs = await (await adminFetch(`${API}/documents?tenant_id=${encodeURIComponent(tenant())}`)).json();
     const list = $('docList'); list.innerHTML = '';
     if (!kbCache.length) await loadKbs();
     docs.forEach(d => {
@@ -131,7 +131,7 @@ let libs = [], curLib = null, libDocs = [];
 
 async function loadSources() {
   try {
-    const items = await (await fetch(`${API}/external/sources?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    const items = await (await adminFetch(`${API}/external/sources?tenant_id=${encodeURIComponent(tenant())}`)).json();
 
     // 临时拉取用的下拉
     const sel = $('sourceSelect');
@@ -172,7 +172,7 @@ async function loadSources() {
 // 已接入的外部库
 async function loadLibs() {
   try {
-    const d = await (await fetch(`${API}/external/libraries?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    const d = await (await adminFetch(`${API}/external/libraries?tenant_id=${encodeURIComponent(tenant())}`)).json();
     libs = d.items || [];
     const list = $('libList'); list.innerHTML = '';
 
@@ -225,7 +225,7 @@ async function loadLibDocs() {
   if (!curLib) return;
   const list = $('libDocs');
   try {
-    const d = await (await fetch(
+    const d = await (await adminFetch(
       `${API}/external/libraries/${encodeURIComponent(curLib.kb_id)}/documents?tenant_id=${encodeURIComponent(tenant())}`
     )).json();
     if (!d.items) throw new Error(d.detail || '加载失败');
@@ -257,7 +257,7 @@ async function loadLibDocs() {
 // 改内容：复用文档编辑接口，保存后自动重新分块入库
 async function editLibDoc(doc) {
   try {
-    const r = await fetch(`${API}/documents/${doc.id}/content?tenant_id=${encodeURIComponent(tenant())}`);
+    const r = await adminFetch(`${API}/documents/${doc.id}/content?tenant_id=${encodeURIComponent(tenant())}`);
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || r.statusText);
     if (!d.editable) return toast(d.editable_reason || '该格式不支持在线修改');
@@ -384,7 +384,7 @@ async function syncLib() {
 // 认领历史文档：把"已同步但库未登记"的文档绑定成正式外部库
 async function adoptOrphans() {
   try {
-    const d = await (await fetch(`${API}/external/libraries?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    const d = await (await adminFetch(`${API}/external/libraries?tenant_id=${encodeURIComponent(tenant())}`)).json();
     const orphans = d.orphans || [];
     if (!orphans.length) return toast('没有待认领的文档');
     const o = orphans[0];
@@ -409,7 +409,7 @@ async function previewExternal() {
   if (!q) return toast('请填写搜索关键词');
   const btn = $('externalPreviewBtn'); btn.disabled = true;
   try {
-    const r = await fetch(`${API}/external/${selectedSource}/preview`, {method:'POST',
+    const r = await adminFetch(`${API}/external/${selectedSource}/preview`, {method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({query:q, limit:20, tenant_id:tenant()})});
     const d = await r.json();
@@ -453,7 +453,7 @@ async function syncExternal() {
 
 async function connectSource(name) {
   try {
-    const r = await fetch(`${API}/external/${name}/oauth/url?tenant_id=${encodeURIComponent(tenant())}`);
+    const r = await adminFetch(`${API}/external/${name}/oauth/url?tenant_id=${encodeURIComponent(tenant())}`);
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || r.statusText);
     const w = window.open(d.url, 'oauth', 'width=560,height=720');
@@ -462,7 +462,7 @@ async function connectSource(name) {
     const timer = setInterval(async () => {
       n++;
       try {
-        const s = await (await fetch(`${API}/external/${name}/oauth/status?tenant_id=${encodeURIComponent(tenant())}`)).json();
+        const s = await (await adminFetch(`${API}/external/${name}/oauth/status?tenant_id=${encodeURIComponent(tenant())}`)).json();
         if (s.connected) {
           clearInterval(timer); toast('已连接：' + (s.account_name || '账号')); loadSources();
         }
@@ -474,7 +474,7 @@ async function connectSource(name) {
 
 async function disconnectSource(name) {
   if (!confirm(`确定断开「${name}」的账号授权吗？断开后将无法再拉取该账号的知识库。`)) return;
-  const r = await fetch(`${API}/external/${name}/oauth?tenant_id=${encodeURIComponent(tenant())}`, {method:'DELETE'});
+  const r = await adminFetch(`${API}/external/${name}/oauth?tenant_id=${encodeURIComponent(tenant())}`, {method:'DELETE'});
   if (r.status === 204) { toast('已断开授权'); if (selectedSource === name) selectedSource = null; loadSources(); }
   else toast('断开失败');
 }
@@ -489,7 +489,7 @@ window.addEventListener('message', e => {
 // ---------- 文件查看与编辑 ----------
 async function openEditor(doc) {
   try {
-    const r = await fetch(`${API}/documents/${doc.id}/content?tenant_id=${encodeURIComponent(tenant())}`);
+    const r = await adminFetch(`${API}/documents/${doc.id}/content?tenant_id=${encodeURIComponent(tenant())}`);
     if (!r.ok) throw new Error(await r.text());
     const d = await r.json();
     editingDoc = d;
@@ -533,7 +533,7 @@ async function loadMemories(query) {
       : `${API}/conversations/memories/list?tenant_id=${encodeURIComponent(tenant())}&limit=100`;
     const opts = query ? {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({query, tenant_id:tenant(), top_k:30})} : {};
-    const items = await (await fetch(url, opts)).json();
+    const items = await (await adminFetch(url, opts)).json();
     const list = $('memoryList'); list.innerHTML = '';
     if (!items.length) {
       list.innerHTML = `<div class="empty-list">${query?'没有匹配的记忆':'还没有长期记忆<br>多聊几轮后会自动沉淀'}</div>`;
@@ -567,7 +567,7 @@ function clearAnchor() {
 // ---------- 历史会话 ----------
 async function loadConversations() {
   try {
-    const convs = await (await fetch(`${API}/conversations?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    const convs = await (await adminFetch(`${API}/conversations?tenant_id=${encodeURIComponent(tenant())}`)).json();
     const list = $('convList'); list.innerHTML = '';
     if (!convs.length) { list.innerHTML='<div class="empty-list">还没有历史会话</div>'; return; }
     convs.forEach(c => {
@@ -583,7 +583,7 @@ async function loadConversations() {
 }
 async function replayConversation(id) {
   try {
-    const detail = await (await fetch(`${API}/conversations/${id}?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    const detail = await (await adminFetch(`${API}/conversations/${id}?tenant_id=${encodeURIComponent(tenant())}`)).json();
     currentConv = id;
     $('messages').innerHTML = '';
     detail.messages.forEach(m => addMessage(m.role, m.content, null, null));
@@ -634,41 +634,34 @@ async function ask() {
   const answerEl = addMessage('assistant', '');
   const bubble = answerEl.querySelector('.bubble');
 
-  const body = { query:q, top_k:8, tenant_id:tenant(), include_sources:true };
+  const body = { query:q, tenant_id:tenant(), include_sources:true };
   if (currentConv) body.conversation_id = currentConv;
   if (anchorMemory) body.anchor_memory_id = anchorMemory.id;
 
   try {
-    const resp = await fetch(`${API}/query/ask/stream`, {method:'POST',
+    const resp = await adminFetch(`${API}/query/ask/stream`, {method:'POST',
       headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     if (!resp.ok) throw new Error(await resp.text());
     const reader = resp.body.getReader(), decoder = new TextDecoder();
-    let buffer='', answer='';
+    let buffer='', answer='', sources=[];
     while (true) {
       const {done, value} = await reader.read(); if (done) break;
       buffer += decoder.decode(value, {stream:true});
       let idx;
       while ((idx=buffer.indexOf('\n\n'))!==-1) {
         const chunk=buffer.slice(0,idx); buffer=buffer.slice(idx+2);
-        let event='', data='';
+        let event='';
+        const lines=[];
         for (const line of chunk.split('\n')) {
           if (line.startsWith('event: ')) event=line.slice(7);
-          if (line.startsWith('data: ')) data=line.slice(6);
+          if (line.startsWith('data: ')) lines.push(line.slice(6));
         }
+        const data=lines.join('\n');
+        if (event==='error') throw new Error(data);
         if (event==='sources') {
           const info=JSON.parse(data);
           if (info.conversation_id) currentConv=info.conversation_id;
-          if (info.sources&&info.sources.length) {
-            const box=document.createElement('div'); box.className='sources';
-            box.innerHTML=`<details><summary>参考来源 ${info.sources.length} 条 · 召回 ${info.retrieved} 条</summary></details>`;
-            const det=box.querySelector('details');
-            info.sources.forEach(s=>{
-              const it=document.createElement('div'); it.className='source-item';
-              it.innerHTML=`<b>[${s.index}]</b> ${escapeHtml(s.filename)} · 分块 ${s.ordinal} · 相关度 ${Number(s.score).toFixed(4)}`;
-              det.appendChild(it);
-            });
-            answerEl.appendChild(box);
-          }
+          sources=info.sources || [];
         } else if (event==='delta' && data!=='[DONE]') {
           answer+=data; bubble.textContent=answer;
           $('messages').scrollTop=$('messages').scrollHeight;
@@ -676,6 +669,7 @@ async function ask() {
       }
     }
     if (!answer) bubble.textContent='（未返回内容）';
+    renderCitations(bubble, answerEl, sources);
     loadConversations(); loadMemories($('memoryQuery').value.trim());
   } catch (e) { bubble.textContent='请求失败：'+e.message.slice(0,200); }
   finally { busy=false; $('askBtn').disabled=false; }
@@ -686,11 +680,11 @@ async function ask() {
 async function loadKbDocs(kb, box) {
   box.innerHTML = '<div class="empty">加载中…</div>';
   try {
-    const r = await fetch(`${API}/documents?tenant_id=${encodeURIComponent(tenant())}&kb_id=${encodeURIComponent(kb.id)}&limit=200`);
+    const r = await adminFetch(`${API}/documents?tenant_id=${encodeURIComponent(tenant())}&kb_id=${encodeURIComponent(kb.id)}&limit=200`);
     if (!r.ok) throw new Error(await r.text());
     const docs = await r.json();
     box.innerHTML = `<div class="hd"><button class="kbAdd" type="button">＋ 上传文件</button>
-      <input type="file" class="kbFile" multiple accept=".pdf,.docx,.doc,.txt,.md,.html,.htm">
+      <input type="file" class="kbFile" multiple accept=".pdf,.docx,.doc,.txt,.md,.html,.htm,.xlsx,.pptx,.jpg,.jpeg,.png,.csv">
       <span style="color:var(--muted);font-size:10px">支持 PDF / Word / 文本等，上传即入库</span></div>` +
       (docs.length ? '' : '<div class="empty">该知识库还没有文档</div>') +
       docs.map(d => {
@@ -775,8 +769,8 @@ async function loadKbPanel() {
   // 权限矩阵：行=用户，列=知识库
   let users = [], grants = [];
   try {
-    users = await (await fetch(`${API}/kb/users?tenant_id=${encodeURIComponent(tenant())}`)).json();
-    grants = await (await fetch(`${API}/kb/grants?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    users = await (await adminFetch(`${API}/kb/users?tenant_id=${encodeURIComponent(tenant())}`)).json();
+    grants = await (await adminFetch(`${API}/kb/grants?tenant_id=${encodeURIComponent(tenant())}`)).json();
   } catch (e) { /* 空矩阵 */ }
   const has = new Set(grants.map(g => g.user_id + '\u0000' + g.kb_id));
   const box = $('grantMatrix'); box.innerHTML = '';
@@ -979,10 +973,12 @@ function selectTab(name) {
   const panel = $('panel-' + name);
   if (panel) panel.classList.add('active');
   // 概览是宽屏看板：只让出对话区，左侧导航(tab)必须保留，否则进概览后无法切到别的标签页
-  const isOverview = name === 'overview';
-  document.querySelector('aside').classList.toggle('slim', isOverview);
-  document.querySelector('.chat').style.display = isOverview ? 'none' : 'flex';
-  if (isOverview) loadOverview();
+  const wide = ['overview','eval','debug'].includes(name);
+  document.querySelector('aside').classList.toggle('slim', wide);
+  document.querySelector('.chat').style.display = wide ? 'none' : 'flex';
+  if (name === 'overview') loadOverview();
+  if (name === 'eval') openEvaluations();
+  if (name === 'debug') $('debugTenant').value = tenant();
   if (name === 'docs') loadKbs();
   if (name === 'kb') loadKbPanel();
   if (name === 'params') loadParams();

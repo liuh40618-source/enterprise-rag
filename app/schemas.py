@@ -56,6 +56,8 @@ class ChunkHit(BaseModel):
     score: float
     vector_score: float | None = None
     text_score: float | None = None
+    rerank_position: int | None = None
+    fusion_position: int | None = None
     kb_id: str = "default"
     kb_name: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -63,7 +65,7 @@ class ChunkHit(BaseModel):
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
-    top_k: int = Field(default=8, ge=1, le=30)
+    top_k: int | None = Field(default=None, ge=1, le=30)
     tenant_id: str = "default"
     # 调用方身份 + 想要的知识库范围。范围最终由后端与权限表取交集决定。
     user_id: str = "anonymous"
@@ -82,6 +84,15 @@ class AskRequest(SearchRequest):
 
 class SourceRef(BaseModel):
     index: int
+    document_id: UUID
+    page: int | None = None
+    section: int | None = None
+    sheet: str | None = None
+    row: int | None = None
+    ocr: bool = False
+    char_start: int | None = None
+    char_end: int | None = None
+    rerank_position: int | None = None
     filename: str
     kb_id: str = "default"
     kb_name: str = ""
@@ -94,6 +105,8 @@ class SourceRef(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     sources: list[SourceRef] = Field(default_factory=list)
+    cited_indices: list[int] = Field(default_factory=list)
+    invalid_indices: list[int] = Field(default_factory=list)
     model: str
     retrieved: int
     conversation_id: UUID | None = None

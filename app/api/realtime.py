@@ -131,8 +131,8 @@ async def realtime_ws(ws: WebSocket) -> None:
                         query=query,
                         tenant_id=tenant_id,
                         user_id=user_id,
-                        top_k=int(msg.get("top_k") or 8),
-                        include_sources=True,
+                        top_k=msg.get("top_k"),
+                        include_sources=msg.get("include_sources", True),
                         conversation_id=msg.get("conversation_id"),
                         kb_ids=msg.get("kb_ids") or [],
                     )

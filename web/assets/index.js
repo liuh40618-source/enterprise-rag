@@ -251,7 +251,7 @@ function ask() {
   $('ackLine').textContent = '';
 
   pending.set(rid, { stage, bubble, bot, answer: '', sourcesDone: false });
-  const msg = {type:'ask', query:q, request_id:rid, top_k:8};
+  const msg = {type:'ask', query:q, request_id:rid};
   if (conversationId) msg.conversation_id = conversationId;
   if (selectedKb) msg.kb_ids = [selectedKb];
   if (!send(msg)) { busy = false; $('askBtn').disabled = false; pending.delete(rid); }
@@ -276,16 +276,7 @@ function handleEvent(m) {
       loadConversations();
     }
     if (info.strictness !== undefined) $('strictTag').style.display = 'none';
-    const slot = p.bot.querySelector('.src-slot');
-    const srcs = info.sources || [];
-    if (srcs.length) {
-      const box = document.createElement('details'); box.className = 'sources';
-      box.innerHTML = `<summary>参考来源 ${srcs.length} 条 · 召回 ${info.retrieved || 0} 条</summary>` +
-        srcs.map(s => `<div class="source-row"><span class="idx">[${s.index}]</span>
-          <span class="f">${escapeHtml(s.filename)} · 分块 ${s.ordinal}</span>
-          <span class="s">${Number(s.score).toFixed(4)}</span></div>`).join('');
-      slot.appendChild(box);
-    }
+    p.sources = info.sources || [];
     setStage(p.stage, `检索完成：召回 ${info.retrieved || 0} 条，生成中`);
   } else if (m.event === 'delta') {
     if (m.data === '[DONE]') return;
@@ -299,6 +290,7 @@ function handleEvent(m) {
 function handleDone(m) {
   const p = pending.get(m.request_id); if (!p) return;
   if (!p.answer) p.bubble.textContent = '（没有返回内容）';
+  renderCitations(p.bubble, p.bot.querySelector('.src-slot'), p.sources || []);
   setStage(p.stage, '完成', true);
   busy = false; $('askBtn').disabled = false;
   $('ackLine').textContent = '';

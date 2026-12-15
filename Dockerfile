@@ -25,7 +25,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq5 curl \
+    && apt-get install -y --no-install-recommends libpq5 curl libgl1 libglib2.0-0 libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 --shell /usr/sbin/nologin rag \
     && mkdir -p /app/uploads /app/logs \
@@ -33,6 +33,8 @@ RUN apt-get update \
 
 COPY --from=builder /install /install
 COPY --chown=rag:rag app ./app
+COPY --chown=rag:rag web ./web
+COPY --chown=rag:rag tests/fixtures ./tests/fixtures
 COPY --chown=rag:rag init-db ./init-db
 COPY --chown=rag:rag scripts ./scripts
 

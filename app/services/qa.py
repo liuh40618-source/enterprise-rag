@@ -9,7 +9,7 @@ from uuid import UUID
 
 from ..config import settings
 from ..schemas import AskRequest, AskResponse, ChunkHit, SourceRef
-from . import access, llm, memory, retriever, runtime
+from . import access, embeddings, llm, memory, retriever, runtime
 
 # 寒暄白名单：只放行明确的打招呼/致谢/告别整句，绝不让含实质内容的提问被误判。
 # 归一化后做精确匹配；任何带提问意图（吗/？/多少/怎么…）的句子都不在此列。
@@ -140,54 +140,74 @@ def _out_of_scope_tail(kbs: list[dict]) -> str:
     return f"\n\n如果你想查知识库里已有的内容，可以直接问我{_scope_topics(kbs)}等方面的问题。"
 
 
+def citation_check(answer: str, count: int) -> dict:
+    indices = list(dict.fromkeys(int(i) for i in re.findall(r"\[(\d{1,9})\]", answer)))
+    return {
+        "cited_indices": [i for i in indices if 1 <= i <= count],
+        "invalid_indices": [i for i in indices if not 1 <= i <= count],
+    }
+
+
 def _sources(hits: list[ChunkHit]) -> list[SourceRef]:
     refs: list[SourceRef] = []
     for i, hit in enumerate(hits, start=1):
-        excerpt = hit.content if len(hit.content) <= 200 else hit.content[:200] + "…"
+        location = {
+            key: value for key in ("page", "section", "char_start", "char_end", "row")
+            if type(value := hit.metadata.get(key)) is int and value >= 0
+        }
         refs.append(
             SourceRef(
                 index=i,
+                document_id=hit.document_id,
+                ocr=hit.metadata.get("ocr") is True,
+                sheet=hit.metadata.get("sheet") if isinstance(hit.metadata.get("sheet"), str) else None,
+                rerank_position=hit.rerank_position,
+                **location,
                 filename=hit.filename,
                 kb_id=hit.kb_id,
                 kb_name=hit.kb_name,
                 chunk_id=hit.chunk_id,
                 ordinal=hit.ordinal,
                 score=round(hit.score, 6),
-                excerpt=excerpt,
+                excerpt=hit.content,
             )
         )
     return refs
 
 
-async def _prepare(req: AskRequest) -> tuple[list[ChunkHit], list, list[dict], UUID, dict | None, dict]:
+async def _prepare(req: AskRequest, *, evaluation: dict | None = None) -> tuple[list[ChunkHit], list, list[dict], UUID | None, dict | None, dict]:
     """公共前置：解析会话 → 召回历史与长期记忆 → 读取回溯锚点 → 向量检索。
 
     同时把该租户的运行时参数一并带出来，供检索与生成两段使用——
     一次问答只查一次参数，避免中途被管理端改动导致上下文错位。
     """
-    params = await runtime.get_settings(req.tenant_id)
+    params = evaluation if evaluation is not None else await runtime.get_settings(req.tenant_id)
+    use_session = settings.memory_enabled and evaluation is None
 
     conversation_id = req.conversation_id
-    if conversation_id is None and settings.memory_enabled:
+    if conversation_id is None and use_session:
         conversation_id = await memory.create_conversation(
             req.tenant_id, title=req.query[:30]
         )
 
     history: list = []
     memories: list[dict] = []
-    if settings.memory_enabled:
+    embedding = None
+    if use_session:
         if conversation_id:
             if not await memory.conversation_belongs(conversation_id, req.tenant_id):
                 raise ValueError("会话不存在或不属于当前租户")
-            history = await memory.get_recent_messages(conversation_id, tenant_id=req.tenant_id)
-        if req.use_memory:
-            memories = await memory.search_memories(req.query, req.tenant_id)
-        # 记忆注入条数可由管理端调小甚至归零
+            history = await memory.get_recent_messages(
+                conversation_id, turns=params.get("short_term_turns"), tenant_id=req.tenant_id
+            )
         memory_top_k = int(params.get("memory_top_k", settings.memory_top_k))
-        if memory_top_k <= 0:
-            memories = []
-        else:
-            memories = memories[:memory_top_k]
+        if req.use_memory and memory_top_k > 0:
+            embedding = await embeddings.embed_query(req.query)
+            memories = await memory.search_memories(
+                req.query, req.tenant_id, top_k=memory_top_k,
+                similarity_threshold=params.get("memory_similarity_threshold"),
+                query_embedding=embedding,
+            )
 
     # 二次提问锚点：用户显式选中某条历史记忆，作为本轮的明确上下文
     anchor: dict | None = None
@@ -205,9 +225,13 @@ async def _prepare(req: AskRequest) -> tuple[list[ChunkHit], list, list[dict], U
         top_k=req.top_k,
         tenant_id=req.tenant_id,
         metadata_filter=req.metadata_filter,
+        query_embedding=embedding,
         kb_ids=allowed,
         params=params,
+        previous=next((m.content for m in reversed(history) if m.role == "user"), ""),
     )
+    if params.get("expand_parents"):
+        hits = await retriever.expand_parents(hits, req.tenant_id, req.metadata_filter)
     return hits, history, memories, conversation_id, anchor, params
 
 
@@ -227,7 +251,7 @@ async def _persist(
         )
 
 
-async def ask(req: AskRequest) -> AskResponse:
+async def ask(req: AskRequest, *, evaluation: dict | None = None) -> AskResponse:
     # 寒暄/闲聊：跳过检索、记忆与严格提示词，避免"你好"也被逐字对照资料
     if is_small_talk(req.query):
         answer = await llm.small_talk_reply(req.query)
@@ -236,7 +260,7 @@ async def ask(req: AskRequest) -> AskResponse:
             retrieved=0, conversation_id=None, memories_used=0,
         )
 
-    hits, history, memories, conversation_id, anchor, params = await _prepare(req)
+    hits, history, memories, conversation_id, anchor, params = await _prepare(req, evaluation=evaluation)
     visible_kbs = await _visible_kbs(req)
 
     # 完全无召回、无记忆、无锚点：给出范围引导而非干巴巴的拒答
@@ -260,6 +284,7 @@ async def ask(req: AskRequest) -> AskResponse:
     return AskResponse(
         answer=answer,
         sources=sources,
+        **(citation_check(answer, len(hits)) if req.include_sources else {}),
         model=settings.llm_model,
         retrieved=len(hits),
         conversation_id=conversation_id,
@@ -284,7 +309,7 @@ async def ask_stream(req: AskRequest) -> AsyncIterator[tuple[str, str]]:
 
     hits, history, memories, conversation_id, anchor, params = await _prepare(req)
     visible_kbs = await _visible_kbs(req)
-    sources = _sources(hits)
+    sources = _sources(hits) if req.include_sources else []
     yield (
         "sources",
         json.dumps(
@@ -330,4 +355,6 @@ async def ask_stream(req: AskRequest) -> AsyncIterator[tuple[str, str]]:
             yield "delta", tail
 
     await _persist(req, conversation_id, answer, sources, hits)
+    if req.include_sources:
+        yield "citations", json.dumps(citation_check(answer, len(hits)))
     yield "done", "[DONE]"

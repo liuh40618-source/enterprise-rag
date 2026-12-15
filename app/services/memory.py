@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from typing import Any
@@ -80,7 +79,7 @@ async def append_message(
                 RETURNING id
                 """,
                 conversation_id, tenant_id, role, content,
-                json.dumps(sources or [], ensure_ascii=False),
+                sources or [],
             )
             await conn.execute(
                 "UPDATE conversations SET updated_at=now() WHERE id=$1", conversation_id
@@ -100,7 +99,9 @@ async def get_recent_messages(
     conversation_id: uuid.UUID, turns: int | None = None, tenant_id: str | None = None
 ) -> list[MessageOut]:
     """取最近 N 轮（N*2 条）消息，按时间正序。"""
-    turns = turns or settings.short_term_turns
+    turns = settings.short_term_turns if turns is None else turns
+    if turns <= 0:
+        return []
     extra = " AND tenant_id=$3" if tenant_id is not None else ""
     args: list = [conversation_id, turns * 2]
     if tenant_id is not None:
@@ -126,13 +127,17 @@ async def get_recent_messages(
 # ---------- 长期记忆：向量化事实 ----------
 
 async def search_memories(
-    query: str, tenant_id: str, top_k: int | None = None
+    query: str, tenant_id: str, top_k: int | None = None, *,
+    similarity_threshold: float | None = None,
+    query_embedding: list[float] | None = None,
 ) -> list[dict[str, Any]]:
     """按语义相似度召回长期记忆。"""
     if not settings.memory_enabled:
         return []
-    top_k = top_k or settings.memory_top_k
-    embedding = await embed_query(query)
+    top_k = settings.memory_top_k if top_k is None else top_k
+    if top_k <= 0:
+        return []
+    embedding = query_embedding if query_embedding is not None else await embed_query(query)
     rows = await db.fetch(
         """
         SELECT id, content, 1 - (embedding <=> $1::vector) AS score
@@ -143,7 +148,7 @@ async def search_memories(
         """,
         db.vector_literal(embedding),
         tenant_id,
-        settings.memory_similarity_threshold,
+        settings.memory_similarity_threshold if similarity_threshold is None else similarity_threshold,
         top_k,
     )
     return [dict(r) for r in rows]

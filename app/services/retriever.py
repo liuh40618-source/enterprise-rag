@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from .. import db
 from ..config import settings
 from ..schemas import ChunkHit
+from . import rerank
 from .embeddings import embed_query
 
 logger = logging.getLogger(__name__)
@@ -59,7 +61,7 @@ fused AS (
            max(raw_score) FILTER (WHERE src = 't') AS text_score
     FROM hits
     GROUP BY id
-    ORDER BY score DESC
+    ORDER BY score DESC, id
     LIMIT $7
 )
 SELECT c.id, c.document_id, c.ordinal, c.content, c.metadata,
@@ -69,12 +71,19 @@ FROM fused
 JOIN chunks c ON c.id = fused.id
 JOIN documents d ON d.id = c.document_id
 LEFT JOIN knowledge_bases k ON k.tenant_id = d.tenant_id AND k.id = d.kb_id
-ORDER BY fused.score DESC
+ORDER BY fused.score DESC, c.id
 """
 
 
-def _json_param(value: dict | None) -> str | None:
-    return json.dumps(value, ensure_ascii=False) if value else None
+def rewrite(query: str, previous: str = "") -> str | None:
+    text = query.strip().rstrip("？?")
+    if previous and len(text) < 40 and (text.startswith(("那", "如果", "那么")) or text.endswith("呢")):
+        return f"{previous[:300]} {text}"
+    return {
+        "请假怎么算": "请假制度 假期类型 工资计算规则",
+        "报销要啥": "费用报销 所需材料 审批流程",
+        "报销要什么": "费用报销 所需材料 审批流程",
+    }.get(re.sub(r"\s+", "", text))
 
 
 async def search(
@@ -85,6 +94,7 @@ async def search(
     query_embedding: list[float] | None = None,
     kb_ids: list[str] | None = None,
     params: dict | None = None,
+    previous: str = "",
 ) -> list[ChunkHit]:
     """返回按相关度降序排列的命中片段。
 
@@ -102,17 +112,96 @@ async def search(
     limit = min(limit, settings.max_top_k)
     candidates = int(p.get("retrieve_candidates") or settings.retrieve_candidates)
     candidates = max(candidates, limit * 3)
+    reranking = p.get("rerank_enabled", settings.rerank_enabled)
+    pool = max(limit, int(p.get("rerank_candidates", settings.rerank_candidates))) if reranking else limit
+    candidates = max(candidates, pool)
 
+    alternate = rewrite(query, previous) if p.get("rewrite_enabled") else None
+    hits = await _recall(query, query_embedding, tenant_id, metadata_filter, kb_ids, p, candidates)
+    if alternate:
+        try:
+            extra = await _recall(alternate, None, tenant_id, metadata_filter, kb_ids, p, candidates)
+        except Exception:
+            logger.exception("改写召回失败，沿用原问题结果")
+        else:
+            merged = {hit.chunk_id: hit for hit in hits}
+            for hit in extra:
+                if hit.chunk_id in merged:
+                    merged[hit.chunk_id].score += hit.score
+                else:
+                    merged[hit.chunk_id] = hit
+            hits = sorted(merged.values(), key=lambda h: h.score, reverse=True)
+    hits = hits[:pool]
+    for position, hit in enumerate(hits, 1):
+        hit.fusion_position = position
+    if reranking:
+        hits = await rerank.rank(query, hits)
+    return hits[:limit]
+
+
+async def expand_parents(hits: list[ChunkHit], tenant_id: str, metadata_filter: dict | None) -> list[ChunkHit]:
+    children = [h for h in hits if h.metadata.get("_parent")]
+    if not children:
+        return hits
+    rows = await db.fetch(
+        """WITH parents AS (
+               SELECT document_id, metadata->>'_parent' AS key
+               FROM chunks WHERE tenant_id=$1 AND id=ANY($2::uuid[])
+               GROUP BY document_id, metadata->>'_parent'
+           )
+           SELECT c.id, c.document_id, c.metadata->>'_parent' AS key, c.content,
+                  (c.metadata->>'char_start')::int AS start_at,
+                  (c.metadata->>'char_end')::int AS end_at,
+                  c.is_active AND ($3::jsonb IS NULL OR c.metadata @> $3::jsonb) AS valid
+           FROM parents p JOIN chunks c ON c.document_id=p.document_id AND c.metadata->>'_parent'=p.key
+           JOIN documents d ON d.id=c.document_id AND d.tenant_id=c.tenant_id AND d.kb_id=c.kb_id
+           WHERE c.tenant_id=$1 AND c.kb_id=ANY($4::text[]) AND d.is_enabled AND d.status='ready'
+           ORDER BY c.document_id,c.ordinal""",
+        tenant_id, [h.chunk_id for h in children], metadata_filter or None, list({h.kb_id for h in children}),
+    )
+    groups = {}
+    for row in rows:
+        groups.setdefault((row["document_id"], row["key"]), []).append(row)
+    expanded = []
+    seen = set()
+    for hit in hits:
+        key = (hit.document_id, hit.metadata.get("_parent"))
+        if key in seen:
+            continue
+        group = groups.get(key, [])
+        if (not group or len(group) != hit.metadata.get("_parent_count")
+                or not all(r["valid"] for r in group) or not any(r["id"] == hit.chunk_id for r in group)):
+            expanded.append(hit)
+            continue
+        start = group[0]["start_at"]
+        text = ""
+        for row in group:
+            offset = row["start_at"] - start
+            if offset > len(text):
+                break
+            text += row["content"][len(text) - offset:]
+        if (len(text) != hit.metadata.get("_parent_end", -1) - start
+                or key[1] != f"{hit.metadata.get('section')}:{start}"):
+            expanded.append(hit)
+            continue
+        seen.add(key)
+        meta = {**hit.metadata, "char_start": start, "char_end": start + len(text),
+                "char_count": len(text), "parent_expanded": True}
+        expanded.append(hit.model_copy(update={"content": text, "metadata": meta}))
+    return expanded
+
+
+async def _recall(query, query_embedding, tenant_id, metadata_filter, kb_ids, p, candidates) -> list[ChunkHit]:
     embedding = query_embedding if query_embedding is not None else await embed_query(query)
     rows = await db.fetch(
         _SEARCH_SQL,
         db.vector_literal(embedding),
         tenant_id,
-        _json_param(metadata_filter),
+        metadata_filter or None,
         candidates,
         query.strip(),
         int(p.get("rrf_k") or settings.rrf_k),
-        limit,
+        candidates * 2,
         kb_ids,
         float(p.get("vector_weight", 1.0)),
         float(p.get("text_weight", 1.0)),

@@ -73,7 +73,8 @@ async def ask_stream(req: AskRequest) -> StreamingResponse:
     async def event_generator():
         try:
             async for event, data in qa.ask_stream(req):
-                yield f"event: {event}\ndata: {data}\n\n"
+                lines = data.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\ndata: ")
+                yield f"event: {event}\ndata: {lines}\n\n"
         except Exception:  # noqa: BLE001 - SSE 中只回脱敏提示
             logger.exception("流式问答失败")
             yield "event: error\ndata: 回答生成失败，请稍后重试\n\n"

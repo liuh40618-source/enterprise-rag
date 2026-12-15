@@ -169,10 +169,9 @@ async def fake_fetchrow(sql: str, *args):
     if "SELECT * FROM documents WHERE id = $1" in s:
         doc = STORE.docs.get(args[0])
         return dict(doc) if doc else None
-    if "SELECT kb_id FROM documents WHERE id=$1" in s:
-        # 上传接口在写盘前会查目标 kb，用于外部库归属与权限校验
+    if "SELECT kb_id, metadata FROM documents WHERE id=$1" in s:
         doc = STORE.docs.get(args[0])
-        return {"kb_id": doc.get("kb_id", "default")} if doc else None
+        return dict(doc) if doc and doc["tenant_id"] == args[1] else None
     if "SELECT is_active FROM users WHERE tenant_id" in s:
         # access.resolve_scope 检查调用者是否激活；离线闭环用默认活跃用户
         return {"is_active": True}
@@ -332,7 +331,7 @@ def main() -> int:
         resp = client.post(
             "/api/v1/documents/upload",
             files={"files": ("差旅制度.md", DOC_TEXT.encode("utf-8"), "text/markdown")},
-            data={"tenant_id": "t1", "wait": "true"},
+            data={"tenant_id": "t1", "wait": "true", "metadata": '{"department":"finance"}'},
         )
         check("上传接口成功", resp.status_code in (200, 202), f"HTTP {resp.status_code}")
         if resp.status_code not in (200, 202):
@@ -361,6 +360,7 @@ def main() -> int:
         )
         hits = search.json() if search.status_code == 200 else []
         check("检索命中非空", len(hits) > 0, f"命中 {len(hits)} 条")
+        check("分块继承文档元数据", hits[0]["metadata"].get("department") == "finance")
         check("命中内容含关键信息", bool(hits) and "800" in hits[0]["content"], hits[0]["content"][:60] if hits else "")
 
         ask = client.post(

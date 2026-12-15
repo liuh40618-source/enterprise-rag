@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # 分块
     chunk_size: int = 800
     chunk_overlap: int = 120
+    hierarchical_chunks: bool = False
+    parent_chunk_size: int = Field(default=1600, ge=1200, le=2000)
+    child_chunk_size: int = Field(default=400, ge=250, le=450)
 
     # Embedding
     ollama_base_url: str = "http://localhost:11434"
@@ -54,6 +57,10 @@ class Settings(BaseSettings):
     hnsw_ef_search: int = 100
     default_top_k: int = 8
     max_top_k: int = 30
+    rerank_enabled: bool = False
+    rerank_model: str = "qwen2.5:7b"
+    rerank_candidates: int = 20
+    rerank_timeout: float = Field(default=30, gt=0)
 
     # 管理端
     # 推荐存 PBKDF2 哈希（用 scripts/hash_password.py 生成），明文仅本地调试用

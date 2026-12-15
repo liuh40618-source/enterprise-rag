@@ -1,16 +1,72 @@
-# 企业级 RAG 知识库问答（PostgreSQL + pgvector）
+# Enterprise-RAG | 企业知识库问答
 
-一条命令起全套：PostgreSQL 16 + pgvector、Ollama(bge-m3)、FastAPI 服务。
-支持上传即可查、混合检索、带引用的流式问答、多租户隔离。
+基于 FastAPI、PostgreSQL 16、pgvector 和 Ollama 的中文知识库。员工可以跨文档提问、逐条核对出处。管理员可以管理知识库权限、排查检索结果，并用同一组问题比较不同排序策略。
+
+[快速启动](#快速启动) · [架构](#架构) · [质量升级与复测](#质量升级与复测) · [API 使用](#api-使用) · [测试](#测试) · [项目对比](COMPARISON.md)
+
+## 界面预览
+
+以下截图使用[合成制度文档](tests/fixtures/corpus)。问答内容、检索分数和调试台耗时为演示数据，评测中心展示本机运行的[逐题报告](reports/2026-12-15-local.json)。
+
+**知识库问答** · 点击回答中的编号，展开对应制度的原文和字符范围。
+
+![跨文档回答中展开差旅报销条款](docs/images/chat.png)
+
+**检索调试台** · 查看考勤和差旅条款如何命中，对照向量分、关键词分、融合排名与精排位置。
+
+![检索调试台中展开两条命中文档](docs/images/retrieval.png)
+
+**评测中心** · 对比 RRF 与精排的召回率、引用覆盖率和延迟，展开单题检查参考答案和实际排名。
+
+![评测中心对比四次运行并展开住宿费问题](docs/images/evaluation.png)
+
+## 质量升级与复测
+
+已有环境更新 `requirements.lock.txt` 中的依赖后，用 `python scripts/migrate.py up` 执行迁移，再重启 API 和 Worker。开发启动脚本也会自动执行迁移。009 使用 PostgreSQL 16 的 `IS JSON OBJECT`，恢复旧的双重编码元数据，将无法还原的字符串保存在 `_legacy`，并把文档属性合入分块。迁移不重算向量。**旧文档缺失的尾部和字符位置需要通过管理后台替换文件重新入库**，重复上传会命中去重。
+
+管理后台的「检索」显示命中原文、向量分、关键词分、融合分和排名。「评测」支持导入、编辑、导出题集，选择租户、用户、排序和 Top-K，提交后由 Worker 执行。默认仅检索，勾选生成答案会调用当前配置的回答模型。评测不读取或写入会话记忆。历史保存于 `async_jobs`，页面显示最近 50 次，点数据集可查明细、重新载入和导出。清理队列历史前请先导出需要保留的报告。单个 Worker 会顺序完成整批题，繁忙环境建议给上传任务预留额外 Worker。
+
+本地复现使用 [7 份合成文档](tests/fixtures/corpus) 和 [6 道题](tests/fixtures/rag_cases.json)。确认数据库连接指向测试环境，Ollama 已有 `bge-m3` 和 `qwen2.5:7b`。脚本使用随机租户并在退出时清理本次文档。后台导入题集时需要在对应知识库另行上传同名文档并授权测试用户。
+
+```powershell
+.venv/Scripts/python.exe scripts/evaluate.py
+.venv/Scripts/python.exe scripts/evaluate.py --answers --output .run/qa.json
+.venv/Scripts/python.exe scripts/evaluate.py --rescore .run/qa.json --output .run/rescored.json
+```
+
+| 2026-12-15 本机 CPU 首轮 | Recall@5 | MRR | 引用覆盖率 | P95 | 精排回退 |
+| --- | --- | --- | --- | --- | --- |
+| RRF 检索 | 100% | 1.00 | 不适用 | 0.35 秒 | 0/6 |
+| 精排检索 | 100% | 1.00 | 不适用 | 30.64 秒 | 1/6 |
+| RRF 问答 | 100% | 1.00 | 90% | 56.69 秒 | 0/6 |
+| 精排问答 | 100% | 1.00 | 90% | 91.84 秒 | 3/6 |
+
+[逐题结果](reports/2026-12-15-local.json) 使用首轮原始记录重新计分。精排当时固定 8192 上下文，随后改为沿用模型配置并另做[纯检索复测](reports/2026-12-15-retrieval.json)。两组问答都漏引了跨文档题中的一份文件。题集小，且每题最多只有 7 个候选，不能据此推断生产质量或大库精排收益。
+
+- 可回答题的 `documents` 填目标文件名，跨库同名时用 `kb_ids` 限定范围。Recall@5 是前五个分块覆盖的目标文件比例，MRR 按第一个正确文件排名取倒数。`refuse: true` 的题不参与这两项。
+- 引用准确率按 `[n]` 对应文件是否正确计分，无引用计零。引用覆盖率按已引用目标文件占比计分。关键词覆盖按 `keywords` 匹配，拒答判断按固定话术匹配，`reference` 供人工复核。系统不将这些规则分数视为语义忠实度或回答相关性。
+- 指标按适用题目取平均。错误题单列，精排回退按实际返回的 RRF 结果计分。P95 包含失败与回退，采用最近秩法，6 题时即最大值。
+
+「参数」中可独立开启规则改写、父块扩展和本地精排，默认都关闭。规则改写保留原问题，支持部分请假、报销问法和结合上一轮问题的追问。精排用 Ollama 对融合候选排序，默认每路至少 30 条，精排池 20 条，最终 8 条。`RERANK_MODEL` 控制模型，`RERANK_TIMEOUT` 默认 30 秒。需要父子分块时，在 Worker 设置 `HIERARCHICAL_CHUNKS=true` 后入库，默认父块 1600 字符、子块 400 字符。编辑时仅复用同文档、同模型名、内容完全相同的向量，更换模型权重时应使用新的模型名。
+
+新增 XLSX 可见工作表按首个非空行作为列名，读取公式缓存值。PPTX 解析文本框和表格。PNG、JPEG 与 PDF 无文字层的页面使用本地 OCR，关键金额、单位和日期需对照原图。点击回答引用可展开所用分块，字符区间按解析后的节内文本计数，从零开始，结束位置不包含在内。PDF 和幻灯片页码从 1 开始。校验只检查编号范围，事实是否得到原文支持仍需复核。
 
 ## 架构
 
-```
-上传文件 ──> FastAPI ──> 解析/分块 ──> Ollama bge-m3 ──> PostgreSQL(pgvector)
-                 │                                          │
-                 └── 异步 worker 队列 ◄──────────────────────┘
-                                                            │
-提问 ──> 向量召回 + pg_trgm 关键词召回 ──> RRF 融合 ──> LLM ──> 带引用答案(SSE)
+```mermaid
+flowchart TD
+    A[文档上传] --> B[Worker 解析 / OCR / 分块]
+    B --> C[复用已有向量或调用 bge-m3]
+    C --> D[(PostgreSQL)]
+    Q[用户提问] --> R[原问题与可选规则改写]
+    R --> S[按租户和知识库权限限定范围]
+    D --> V[pgvector 向量召回]
+    D --> K[pg_trgm 关键词召回]
+    S --> V & K
+    V & K --> F[RRF 融合与可选精排]
+    F --> P[选取证据与可选父块扩展]
+    P --> L[LLM 流式回答]
+    L --> T[引用编号校验与原文定位]
 ```
 
 关键设计：
@@ -24,14 +80,14 @@
 
 `.env` 默认开启严格模式，不再有免密管理端、匿名写与全开 CORS：
 
-- `ADMIN_PASSWORD` 必填，登录签发 HMAC-SHA256 token；签名密钥只用独立的 `ADMIN_SECRET`，不再回退 `LLM_API_KEY`。
+- `ADMIN_PASSWORD_HASH` 和 `ADMIN_PASSWORD` 二选一，推荐使用哈希。登录令牌使用独立的 `ADMIN_SECRET` 签名。
 - 管理端写接口统一要求有效 token；用户接口与 `/ws` 要求同源签发的短期票据 `X-RAG-Ticket`，票据绑定 `tenant_id` / `user_id`，中间件拒绝客户端冒充其它租户。
 - `CORS_ALLOW_ORIGINS` 白名单 + WebSocket Origin 校验；默认只放行本机 8000 端口。
 - 上传限制 `MAX_UPLOAD_BYTES` 与扩展名白名单，`kb_id` 必须属于当前租户；SSE/WS 错误统一脱敏。
 - `docker-compose.yml` 的 DB / Ollama / API 端口只绑 `127.0.0.1`；`POSTGRES_PASSWORD` 无默认值。
 - `requirements.lock.txt` 固定已验证版本；依赖审计可执行 `pip install pip-audit && pip-audit -r requirements.lock.txt`。
 
-本地调试要免密、匿名写、客户端自报身份时，显式设置 `SECURITY_DEV_MODE=1`（仅用于开发/测试）。
+`SECURITY_DEV_MODE=1` 仅供本地开发测试，会放开匿名写入与客户端自报身份。
 连接器 webhook 在严格模式下需带 `X-Webhook-Secret: <CONNECTOR_WEBHOOK_SECRET>`。
 
 ## 一键拉取执行（部署 / 更新）
@@ -40,8 +96,8 @@
 底层复用 `scripts/dev.py` 做实际启停，跑的始终是拉取后的最新代码。
 
 ```bash
-# 首次部署到新目录（Git 仓库地址换成你自己的）
-./deploy.sh init --repo https://YOUR_HOST/YOU/rag.git --dir /opt/rag
+# 首次部署到新目录
+./deploy.sh init --repo https://github.com/liuh40618-source/enterprise-rag.git --dir /opt/rag
 
 # 日常更新：拉取 → 依赖有变化才重装 → 平滑重启
 ./deploy.sh update
@@ -64,14 +120,17 @@ Windows 用 `.\deploy.ps1`，参数写法相同（`--repo` 也可写成 `-Repo`�
 
 ## 快速启动
 
-一条命令搞定：
+先安装 Python、Docker 和 Ollama。在仓库根目录初始化环境，已有 `.env` 时跳过复制步骤。
 
 ```bash
-cd D:/Codex工作区/RAG
-./start.sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock.txt
+cp .env.example .env
 ```
 
-PowerShell 用 `.\start.ps1`。脚本会自动完成：
+PowerShell 中将 `.venv/bin/python` 换成 `.\.venv\Scripts\python.exe`。编辑 `.env`，替换 `POSTGRES_PASSWORD` 并同步修改 `DATABASE_URL`，设置独立的 `ADMIN_SECRET`（至少 32 字符）和管理员口令（至少 12 字符，或改用哈希），填写 `LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`。
+
+运行 `./start.sh`（PowerShell 用 `.\start.ps1`）。启动脚本会自动完成以下操作。
 
 1. 检查 Docker 引擎，没起 PostgreSQL 就拉起来（容器已存在则 `docker start`，不重建）
 2. 检查 Ollama，没起就 `ollama serve`（自动清代理，避开拉模型失败的老坑）
@@ -127,8 +186,6 @@ Docker 相关最常见的两种失败，脚本现在能分开提示：
 
 日志在 `logs/`，进程 PID 在 `.run/`，都已加进 `.gitignore`。
 
-首次运行前只需要一件事：`cp .env.example .env` 并填 `LLM_API_KEY`（脚本发现没有 `.env` 会自动从模板生成并提醒你）。
-
 > `.env` 里的 `DATABASE_URL` / `OLLAMA_BASE_URL` 默认写 `localhost`，因为 API 跑在宿主机上。
 > 用 `docker compose` 起容器时，`docker-compose.yml` 会自动把它们覆盖成容器网络里的
 > `postgres` / `ollama`，不需要你手动改。
@@ -137,8 +194,7 @@ Docker 相关最常见的两种失败，脚本现在能分开提示：
 <summary>不用脚本的手动启动（排查问题时用）</summary>
 
 ```bash
-cp .env.example .env
-# 编辑 .env：填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
+# 先按快速启动说明配置 .env
 
 docker compose up -d
 
@@ -176,10 +232,13 @@ curl http://localhost:8000/api/v1/documents/stats/summary
 
 ## API 使用
 
+以下示例使用有权访问 `default` 租户的管理员令牌。将 `POST /api/v1/admin/login` 返回的 `token` 放入当前终端的 `ADMIN_TOKEN` 环境变量。用户端问答也可使用 `X-RAG-Ticket`，请求身份须与票据一致。
+
 ### 1. 上传文档（异步，推荐批量）
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/documents/upload \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
   -F "files=@./产品手册.pdf" \
   -F "files=@./报销制度.docx" \
   -F "tenant_id=default" \
@@ -189,22 +248,24 @@ curl -X POST http://localhost:8000/api/v1/documents/upload \
 返回 `pending`，后台处理。查状态：
 
 ```bash
-curl http://localhost:8000/api/v1/documents
+curl -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8000/api/v1/documents
 ```
 
 ### 2. 上传并立即入库（小文件/需要立刻可查）
 
 ```bash
-curl -X POST "http://localhost:8000/api/v1/documents/upload?wait=true" \
+curl -X POST http://localhost:8000/api/v1/documents/upload \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -F "wait=true" \
   -F "files=@./制度.md" -F "tenant_id=default"
 ```
 
 `wait=true` 会等待解析+向量化完成再返回，返回体里带 `chunk_count`。
 
-### 3. 纯检索调试（不花大模型 token）
+### 3. 检索调试（不生成答案）
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/query/search \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"query":"差旅报销标准是多少","top_k":5,"tenant_id":"default"}'
 ```
@@ -213,11 +274,12 @@ curl -X POST http://localhost:8000/api/v1/query/search \
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/query/ask \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"query":"差旅报销标准是多少？","top_k":8,"tenant_id":"default"}'
 ```
 
-流式（SSE）：`POST /api/v1/query/ask/stream`，事件依次为 `sources` → 多个 `delta` → `done`。
+流式（SSE）：`POST /api/v1/query/ask/stream`，事件依次为 `sources` → 多个 `delta` → 可选 `citations` → `done`。`citations` 包含 `cited_indices` 与 `invalid_indices`，普通问答返回同名字段。关闭 `include_sources` 时来源数组为空，流式不发送引用校验事件。
 
 ### 5. 带元数据过滤
 
@@ -239,7 +301,7 @@ curl -X POST http://localhost:8000/api/v1/query/ask \
 | `HNSW_EF_SEARCH` | 查询精度，越大越准越慢 | 100 |
 | `RETRIEVE_CANDIDATES` | 每路召回候选数 | 30 |
 | `RRF_K` | 融合常数 | 60 |
-| `INGEST_WORKERS` | 摄取并发数 | 4 |
+| `WORKER_POLL_INTERVAL` | Worker 轮询间隔（秒） | 0.5 |
 | `LLM_BASE_URL` | 任意 OpenAI 兼容接口 | DeepSeek |
 
 换 embedding 模型时：**同时改 `EMBEDDING_DIM` 和 `init-db/001_init.sql` 里的 `vector(1024)`**，已有数据需要清库重建。
@@ -250,10 +312,10 @@ curl -X POST http://localhost:8000/api/v1/query/ask \
 
 1. **认证鉴权**：网关或 FastAPI 中间件加 API Key/JWT，`tenant_id` 从 token 推导，不要信任请求体。
 2. **行级安全（RLS）**：对 `documents` / `chunks` 开启 RLS，用 `current_setting('app.tenant_id')` 强制隔离。
-3. **队列可观测**：定期执行 `cleanup_old_jobs(days=7)`，监控 `async_jobs` 积压量与失败任务；任务已持久化在 PostgreSQL，重启不丢。
-4. **扫描件 OCR**：PDF 无文本层时会失败，接 PaddleOCR/Tesseract。
-5. **Rerank**：在 RRF 之后加 cross-encoder（如 bge-reranker-v2-m3）重排 top 20。
-6. **评测集**：固定一批问题+标准答案，回归检索命中率和答案准确率。
+3. **队列可观测**：监控 `async_jobs` 积压与失败任务。运行 `cleanup_old_jobs` 前先导出需保留的评测报告。
+4. **扫描件 OCR**：补充混合图文页面和复杂表格的版面识别。
+5. **Rerank**：对比本地列表精排与专用 cross-encoder 的效果和耗时。
+6. **评测集**：扩充真实业务问题、复杂拒答和人工逐条证据标注。
 7. **可观测性**：记录检索分数、LLM token、延迟；慢查询监控 HNSW 召回。
 8. **备份**：`pg_dump` + Ollama 模型卷备份。
 
@@ -310,22 +372,9 @@ init-db/002_async_memory.sql  # 队列/会话/记忆表迁移
 
 ### 管理端登录
 
-当前是**免密模式**：登录页只有一个「进入后台」按钮，点了直接进。
+默认使用管理员口令登录。服务端通过独立的 `ADMIN_SECRET` 签发令牌，默认有效期 12 小时，可通过 `ADMIN_TOKEN_TTL` 调整。浏览器将令牌保存在 `sessionStorage`。
 
-要改成密码模式，在 `.env` 里加一行即可，前端不用动：
-
-```bash
-ADMIN_PASSWORD=你的密码
-```
-
-留空或不写 = 免密。填了之后登录页自动出现密码输入框，密码错误返回 401。
-
-登录成功后服务端签发 HMAC-SHA256 签名的 token（默认 12 小时有效，`ADMIN_TOKEN_TTL` 可调），
-存在 `sessionStorage`，刷新页面不用重新登录，关掉标签页就失效。
-签名密钥默认复用 `LLM_API_KEY`，想独立就配 `ADMIN_SECRET`。
-
-> 免密模式只适合本机或内网。任何能访问 `8000` 端口的人都能进管理端并删除文档，
-> 对外暴露前务必配上 `ADMIN_PASSWORD`。
+仅在隔离的本机开发环境中使用免密登录，需同时设置 `SECURITY_DEV_MODE=1` 与 `ADMIN_ALLOW_PASSWORDLESS=1`。留空口令不会自动开启免密登录。
 
 ### 概览看板
 
@@ -339,9 +388,10 @@ ADMIN_PASSWORD=你的密码
 
 数据来自 `GET /api/v1/admin/overview`，需要 `Authorization: Bearer <token>`。
 
-## 管理端之外的完整界面
+## 管理端功能
 
-管理端保留了原有的四个管理标签页：
+- **知识库与参数**：管理访问范围，调整检索和生成策略
+- **检索与评测**：查看各路召回分数，批量运行题集并导出报告
 
 - **文档**：上传（点击或拖拽，支持多选），实时看入库状态；点「✎ 编辑」打开原文，二进制格式显示「◉ 只读」
 - **外部库**：连接飞书等外部知识库账号，预览并同步外部文档到本地
@@ -542,7 +592,7 @@ GET    /api/v1/admin/settings/preview-prompt?strictness=3
 否则旧内容仍会被检索到。
 
 
-右侧输入问题，流式显示答案；答案下方展开「参考来源」，看命中的文档、分块序号和相关度。
+右侧输入问题，流式显示答案。点击编号展开原文，或在下方查看引用和召回条目。
 选中锚点后顶部出现紫色锚点栏，输入框提示变为「基于这条记忆，你想问什么？」，可随时点 ✕ 清除。
 
 两个页面都由 FastAPI 同源托管，无需单独起前端服务，也没有任何构建步骤。
@@ -810,5 +860,5 @@ Docker 里的库可以直接：`docker exec -i rag-postgres psql -U rag -d rag <
 
 - **`vector dimension mismatch`**：模型输出维度和 `vector(1024)` 不一致，见"配置要点"。
 - **上传后查不到**：默认异步，检查 `GET /documents` 状态是否 `ready`；或直接用 `wait=true`。
-- **PDF 解析失败**：大概率是扫描件（无文本层），需要先 OCR。
+- **PDF 解析失败**：检查是否加密、Worker 是否已安装 OCR 依赖，以及扫描图像是否清晰。
 - **中文关键词召回为空**：短于 3 字符的查询无法生成 trigram，此时靠向量召回兜底，属正常现象。

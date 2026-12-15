@@ -16,7 +16,7 @@ import signal
 from . import db
 from .config import settings
 from .services import embeddings, jobqueue, llm
-from .services import ingestion, memory
+from .services import evaluation, ingestion, memory
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,15 @@ async def handle_job(job: dict) -> None:
         await ingestion.process_ingest_job(payload)
     elif job_type == jobqueue.JOB_MEMORY_EXTRACT:
         await memory.process_memory_extract_job(payload)
+    elif job_type == jobqueue.JOB_EVALUATE:
+        batch = evaluation.Batch.model_validate(payload["batch"])
+        if batch.tenant_id != job["tenant_id"]:
+            raise ValueError("评测租户不匹配")
+        report = await evaluation.run(batch)
+        await db.execute(
+            "UPDATE async_jobs SET payload = jsonb_set(payload, '{report}', $2::jsonb) WHERE id=$1",
+            job["id"], report,
+        )
     else:
         raise ValueError(f"未知任务类型: {job_type}")
 
