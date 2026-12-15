@@ -32,6 +32,7 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           LLM_API_KEY: sk-ci-placeholder-not-real
+          ADMIN_SECRET: ci-only-admin-secret-not-real
 
   docker-build:
     name: 容器镜像构建
